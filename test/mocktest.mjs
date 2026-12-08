@@ -25,6 +25,8 @@ page.on("pageerror", (e) => { console.log("pageerror:", e.message); failed++; })
 const clip = () => page.evaluate(() => navigator.clipboard.readText());
 const state = () => page.evaluate(() => JSON.parse(localStorage.getItem("wbm-state")));
 await page.goto(PAGE);
+await page.waitForSelector("#open-note:not(.hidden)");
+ok(/Free to use through December 31, 2026/.test(await page.textContent("#open-note")) && /jwhitbec@uccs\.edu/.test(await page.textContent("#open-note")), "the first screen says how long the tool is open and whom to email");
 
 // no passcode: the first call goes straight through
 await page.fill("#dump", "i want to build indoor courts in the springs. i coach.");
@@ -195,6 +197,16 @@ await page.click("#fallback-back"); await page.waitForSelector("#routes .rl");
 await page.click("#add-route");
 await page.waitForSelector("#s-fallback:not(.hidden)");
 ok(/can't reach the From Here to There server/.test(await page.textContent("#fallback-why")), "unreachable relay shows the fallback with a plain message");
+// past the end date: the fallback says when the tool closed and whom to email
+setMode("ended");
+await page.click("#fallback-back"); await page.waitForSelector("#routes .rl");
+await page.click("#add-route");
+await page.waitForFunction(() => /open through/.test(document.getElementById("fallback-why").textContent));
+{
+  const why = await page.textContent("#fallback-why");
+  ok(/open through December 31, 2026/.test(why) && /Email Jim at jwhitbec@uccs\.edu/.test(why) && /copy a prompt/.test(why), "after the end date the fallback says when it closed, whom to email, and that the prompt still works");
+  ok(/open through December 31, 2026/.test(await page.evaluate(() => document.getElementById("open-note").textContent)), "after the end date the first screen carries the same note");
+}
 setMode("ok");
 
 // old saved state from the last version, and unreadable state

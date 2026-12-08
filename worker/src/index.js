@@ -1,6 +1,7 @@
 // From Here to There relay.
 // The browser sends a step name plus the student's inputs. This Worker fills the prompt itself (prompts.gen.js),
 // so anyone with the link can only run this tool's steps, not act as a general Opus proxy.
+// No passcode. What limits spend: a daily cap per connection, a daily cap for everyone, and the OPEN_THROUGH date.
 // It never logs or stores what students type. The only thing kept is counters (Durable Object).
 import { COACH, NOTE, PUSH, STEPS } from "./prompts.gen.js";
 import { Counter } from "./counter.js";
@@ -31,7 +32,7 @@ const json = (obj, status = 200, headers = {}) => new Response(JSON.stringify(ob
 
 function corsFor(request, env) {
   const origin = request.headers.get("Origin");
-  if (!origin) return { ok: true, headers: {} };   // not a browser (curl, tests); the daily limits still apply
+  if (!origin) return { ok: true, headers: {} };   // not a browser (curl, tests); the daily limits and the end date still apply
   const allowed = (env.ALLOWED_ORIGINS || "").split(",").map((s) => s.trim().replace(/\/+$/, "")).filter(Boolean);
   const local = env.ALLOW_LOCALHOST === "1" && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
   if (!allowed.includes(origin) && !local) return { ok: false, headers: {} };
@@ -43,6 +44,9 @@ function corsFor(request, env) {
 async function sha(text) { return new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(text))); }
 function sameBytes(a, b) { let d = a.length ^ b.length; for (let i = 0; i < a.length && i < b.length; i++) d |= a[i] ^ b[i]; return d === 0; }
 const hex = (u8) => [...u8].map((b) => b.toString(16).padStart(2, "0")).join("");
+
+// OPEN_THROUGH (wrangler.jsonc): the last day the tool answers, as YYYY-MM-DD in Mountain Time. Blank or missing means no end date.
+function openThrough(env) { const d = String(env.OPEN_THROUGH || "").trim(); return /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : ""; }
 
 function denverDay() { return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Denver", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date()); }
 const fill = (t, vars) => t.replace(/\{\{(\w+)\}\}/g, (m, k) => (k in vars ? vars[k] : ""));
@@ -158,14 +162,18 @@ export default {
     if (url.pathname === "/api/usage" && request.method === "GET") {
       const t = request.headers.get("X-Admin-Token") || "";
       if (!env.ADMIN_TOKEN || !sameBytes(await sha(t), await sha(String(env.ADMIN_TOKEN).trim()))) return json({ error: "no" }, 401);
-      return json({ ...(await stub.report(denverDay())), limits: { perCodeDaily: Number(env.PER_CODE_DAILY) || 60, globalDaily: Number(env.GLOBAL_DAILY) || 600 } });
+      return json({ ...(await stub.report(denverDay())), limits: { perCodeDaily: Number(env.PER_CODE_DAILY) || 60, globalDaily: Number(env.GLOBAL_DAILY) || 600 }, openThrough: openThrough(env) || "no end date" });
     }
     if (request.method !== "POST" || (url.pathname !== "/api/step" && url.pathname !== "/api/check")) return json({ error: "not_found" }, 404, cors.headers);
+
+    // Past the end date: answer nothing and spend nothing. The page shows the "email Jim" message for error "ended".
+    const through = openThrough(env);
+    if (through && denverDay() > through) return json({ error: "ended", through }, 403, cors.headers);
 
     // No passcode. Each connection is identified by a hashed IP (counter only; the address itself is never stored).
     const ip = request.headers.get("CF-Connecting-IP") || "unknown";
     const label = hex(await sha("fht|" + ip)).slice(0, 16);
-    if (url.pathname === "/api/check") return json({ ok: true }, 200, cors.headers);
+    if (url.pathname === "/api/check") return json({ ok: true, through }, 200, cors.headers);
 
     // Check the request is one of this tool's steps with sane inputs.
     const raw = await request.text();

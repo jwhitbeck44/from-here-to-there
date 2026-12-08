@@ -86,7 +86,8 @@ export async function mockRelay(page, pageUrl, { delay = {} } = {}) {
     if (u.startsWith(RELAY)) {
       const req = r.request();
       if (mode === "down") return r.abort();
-      if (u.endsWith("/api/check")) return r.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true}' });
+      if (mode === "ended") return r.fulfill({ status: 403, contentType: "application/json", body: '{"error":"ended","through":"2026-12-31"}' });
+      if (u.endsWith("/api/check")) return r.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true,"through":"2026-12-31"}' });
       const b = JSON.parse(req.postData());
       calls.push({ step: b.step, vars: b.vars, messages: b.messages });
       if (mode === "cap") return r.fulfill({ status: 429, contentType: "application/json", body: '{"error":"passcode_cap"}' });

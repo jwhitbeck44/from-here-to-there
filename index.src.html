@@ -222,6 +222,7 @@ footer { color: var(--muted); font-size: 13px; padding: 20px 0 40px; font-family
       <h1>Big dream? Good. <span class="hl">Let's find the routes.</span></h1>
       <p class="lede">Tell us as much as you can about what you want to build. More is better, and messy is fine. We'll organize it.</p>
       <div id="old-state"></div>
+      <p id="open-note" class="small muted hidden" role="status"></p>
       <div class="card hot">
         <label class="lab" for="dump">The thing you want to build</label>
         <p class="small muted">If you know them: what it is, who it's for, why you, what you've got (skills, people, stuff), what you could afford to lose, what scares you.</p>
@@ -454,8 +455,27 @@ function ctx() {
   return { cards: cardsText(), answers: answersText(), now: fmtDT(new Date()),
     deadline: deadlineText() || "set when they pick a first move, 48 hours from then", push: !!S.push };
 }
+/* The relay stops answering after its end date (OPEN_THROUGH in worker/wrangler.jsonc). OPEN holds what it told this page. */
+let OPEN = { through: "", ended: false };
+function niceDay(d) { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d || ""); return m ? new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }) : ""; }
+function endedCopy() { return "From Here to There was open through " + (niceDay(OPEN.through) || "its end date") + ". Email Jim at " + JIM_EMAIL + " to ask for more time."; }
+function openNote() {
+  const n = $("open-note"); if (!n) return;
+  n.textContent = OPEN.ended ? endedCopy() : OPEN.through ? "Free to use through " + niceDay(OPEN.through) + ". Need it longer? Email Jim at " + JIM_EMAIL + "." : "";
+  n.className = OPEN.ended ? "note" : "small muted";
+  n.classList.toggle("hidden", !n.textContent);
+}
+async function askOpen() {   /* free: no Claude call */
+  try {
+    const r = await fetch(RELAY + "/api/check", { method: "POST" });
+    const j = await r.json().catch(() => ({}));
+    OPEN = { through: str(j.through), ended: j.error === "ended" };
+  } catch (e) { return; }
+  openNote();
+}
 function errorCopy(code) {
   switch (code) {
+    case "ended": return endedCopy() + " You can still copy a prompt into any chatbot.";
     case "passcode_cap": return "You've used all of your Claude calls for today. They reset overnight (Mountain Time). You can still copy a prompt into any chatbot.";
     case "global_cap": return "The class has used up the tool's Claude calls for today. Try again tomorrow, or copy a prompt into any chatbot.";
     case "unreachable": return "This page can't reach the From Here to There server right now. Check your connection and try again, or copy a prompt into any chatbot.";
@@ -469,7 +489,7 @@ function errorCopy(code) {
   }
 }
 /* Codes that mean "use the copy-a-prompt page" instead of "try again". */
-const FALLBACK_CODES = ["unreachable", "passcode_cap", "global_cap"];
+const FALLBACK_CODES = ["unreachable", "passcode_cap", "global_cap", "ended"];
 function normUrl(u) { try { const x = new URL(u); return x.protocol + "//" + x.host.toLowerCase() + x.pathname.replace(/\/+$/, "") + x.search; } catch (e) { return ""; } }
 function isVerified(u) { const n = normUrl(str(u)); return !!n && (S.srcUrls || []).includes(n); }
 function safeLink(u, label) { return /^https?:\/\//i.test(str(u)) ? h("a", { href: str(u), target: "_blank", rel: "noopener noreferrer", text: label || str(u) }) : null; }
@@ -484,6 +504,7 @@ async function relay(step, vals, messages, signal, onText) {
   catch (e) { throw { code: e && e.name === "AbortError" ? "cancelled" : "unreachable" }; }
   if (!res.ok) {
     const j = await res.json().catch(() => ({}));
+    if (j.error === "ended") { OPEN = { through: str(j.through), ended: true }; openNote(); }
     throw { code: j.error || "upstream" };
   }
   let text = "", stop = "", got = false, buf = "";
@@ -1308,6 +1329,7 @@ try {
   S = blank(); show(0); oldStateMessage(saved && typeof saved.dump === "string" ? saved.dump : "");
 }
 drawRail();
+askOpen();
 })();
 </script>
 </body>

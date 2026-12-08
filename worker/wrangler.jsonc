@@ -11,11 +11,13 @@
   "durable_objects": { "bindings": [{ "name": "COUNTER", "class_name": "Counter" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Counter"] }],
 
-  // Change a limit: edit the number here, then run `npx wrangler deploy` in this folder.
+  // Change a limit or the end date: edit the value here, then run `npx wrangler deploy` in this folder (see README, "Keep it open longer").
+  // A value changed in the Cloudflare dashboard is overwritten by the next deploy, so change it here.
   "vars": {
-    "PER_CODE_DAILY": "150",      // calls per connection (hashed IP) per day (Mountain Time day). Name kept from the passcode version.
-    "GLOBAL_DAILY": "600",        // calls per day across everyone
-        "ALLOWED_ORIGINS": "https://jwhitbeck44.github.io",  // comma-separated list; set to the real GitHub Pages origin
+    "OPEN_THROUGH": "2026-12-31", // last day the tool answers (Mountain Time), as YYYY-MM-DD. "" means no end date.
+    "PER_CODE_DAILY": "600",      // raised from 150 on 12/1/26 so one campus Wi-Fi IP cannot block a room. calls per connection (hashed IP) per day (Mountain Time day). Name kept from the passcode version.
+    "GLOBAL_DAILY": "1000",       // calls per day across everyone (raised from 600 on 12/1/26)
+    "ALLOWED_ORIGINS": "https://jwhitbeck44.github.io",  // comma-separated list; set to the real GitHub Pages origin
     "ALLOW_LOCALHOST": "1"        // "1" lets http://localhost and 127.0.0.1 call the relay (testing). "0" turns that off.
   }
   // Secrets (not in this file): ANTHROPIC_API_KEY, ADMIN_TOKEN
